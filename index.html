@@ -346,4 +346,15 @@ function loop(){
     shots.forEach(s=>{ctx.fillStyle=s.c;ctx.fillRect(s.x-10,s.y-10,20,20);ctx.fillStyle='#fff';ctx.fillRect(s.x-4,s.y-4,8,8);});
   }else if(state==='RESULT'){
     ctx.fillStyle='#16222c';ctx.fillRect(100,110,600,250);ctx.strokeStyle='#cddc39';ctx.lineWidth=4;ctx.strokeRect(100,110,600,250);
+    drawMonSprite(champion,400,210,5,1);ctx.fillStyle='#cddc39';ctx.font='16px "Press Start 2P"';ctx.fillText(`${champion.name} WINS!`,250,300);  }else if(state==='RESULT'){
+    ctx.fillStyle='#16222c';ctx.fillRect(100,110,600,250);ctx.strokeStyle='#cddc39';ctx.lineWidth=4;ctx.strokeRect(100,110,600,250);
     drawMonSprite(champion,400,210,5,1);ctx.fillStyle='#cddc39';ctx.font='16px "Press Start 2P"';ctx.fillText(`${champion.name} WINS!`,250,300);
+    ctx.fillStyle='#fff';ctx.font='10px "Press Start 2P"';ctx.fillText('TAP SCREEN OR PRESS [A] FOR GROUPS',210,335)
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
+
