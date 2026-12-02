@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Pokémon World Cup 8-Bit</title>
+<link href="https://googleapis.com" rel="stylesheet">
+<script src="https://unpkg.com"></script>
+<script src="https://cloudflare.com"></script>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;font-family:'Press Start 2P',monospace}
+body{margin:0;background:#0d131a;color:#e8f5e9;overflow:hidden;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
+canvas{width:100vw;height:100vh;display:block;image-rendering:pixelated;cursor:pointer}
+#top-ui{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:20}
+.hud-btn{background:#16222c;color:#a5d6a7;border:2px solid #4caf50;padding:8px 10px;font-size:9px;cursor:pointer}
+#qr-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:50;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+#qrcode{background:#fff;padding:16px;border-radius:12px;margin:18px 0}
+#ipad-pad{display:none;position:fixed;bottom:14px;left:14px;right:14px;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:15}
+.pad-box{pointer-events:auto;display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:3px;opacity:0.82}
+.pad-box button,.ab-box button{background:#16222c;border:2px solid #81c784;border-radius:10px;color:#fff;font-size:16px}
+.pad-box button:active,.ab-box button:active{background:#81c784;color:#000}
+.ab-box{pointer-events:auto;display:flex;gap:14px;opacity:0.85}
+.ab-box button{width:64px;height:64px;border-radius:50%;background:#e53935;border-color:#ffcdd2}
+#ctrl-view{display:none;width:100vw;height:100vh;background:#1b2631;flex-direction:column;justify-content:space-between;padding:18px;overflow-y:auto}
+.c-top{text-align:center;font-size:11px;color:#81c784}
+.c-pad{display:flex;justify-content:space-between;align-items:center;flex:1;max-width:720px;width:100%;margin:0 auto}
+.dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,64px);gap:4px}
+.dpad button{background:#0d131a;border:2px solid #4caf50;border-radius:10px;color:#fff;font-size:18px}
+.dpad button:active{background:#4caf50;color:#000}
+.ab{display:flex;gap:18px;transform:rotate(-15deg)}
+.ab button{width:76px;height:76px;border-radius:50%;border:none;background:#e53935;color:#fff;font-size:20px;box-shadow:0 5px 0 #8e0000}
+.ab button:active{transform:translateY(4px)}
+</style>
+</head>
+<body>
+<div id="top-ui">
+  <button class="hud-btn" id="pad-btn" onclick="togglePad()">TOUCH PAD</button>
+  <button class="hud-btn" id="snd-btn" onclick="toggleAudio()">SOUND ON</button>
+  <button class="hud-btn" id="qr-btn" onclick="toggleQR()">QR CODE</button>
+</div>
+<div id="qr-modal">
+  <div style="font-size:13px;color:#81c784;margin-bottom:8px">SCAN WITH PHONE TO JOIN</div>
+  <div style="font-size:10px;color:#ccc">Phone 1 = Player 1 | Phone 2 = Player 2</div>
+  <div id="qrcode"></div>
+  <button class="hud-btn" onclick="toggleQR()">CLOSE</button>
+</div>
+<canvas id="c" width="800" height="480"></canvas>
+<div id="ipad-pad">
+  <div class="pad-box">
+    <div></div><button data-ib="UP">▲</button><div></div>
+    <button data-ib="LEFT">◀</button><div></div><button data-ib="RIGHT">▶</button>
+    <div></div><button data-ib="DOWN">▼</button><div></div>
+  </div>
+  <div class="ab-box"><button data-ib="B">B</button><button data-ib="A">A</button></div>
+</div>
+<div id="ctrl-view">
+  <div class="c-top" id="c-stat">CONNECTING...</div>
+  <div class="c-pad">
+    <div class="dpad">
+      <div></div><button data-b="UP">▲</button><div></div>
+      <button data-b="LEFT">◀</button><div></div><button data-b="RIGHT">▶</button>
+      <div></div><button data-b="DOWN">▼</button><div></div>
+    </div>
+    <div class="ab"><button data-b="B">B</button><button data-b="A">A</button></div>
+  </div>
+</div>
+<script>
+const hostId=new URLSearchParams(location.search).get('host');
+if(hostId){
+  document.getElementById('c').style.display='none';document.getElementById('top-ui').style.display='none';document.getElementById('ctrl-view').style.display='flex';
+  const peer=new Peer();let conn=null;
+  peer.on('open',()=>{conn=peer.connect(hostId);conn.on('data',m=>{if(m.p){const s=document.getElementById('c-stat');s.innerText='PLAYER '+m.p+' CONTROLLER';s.style.color=m.p==1?'#ff5252':'#40c4ff';}});});
+  document.querySelectorAll('button[data-b]').forEach(b=>{
+    const k=b.dataset.b,go=(e,d)=>{e.preventDefault();if(d&&navigator.vibrate)navigator.vibrate(25);if(conn&&conn.open)conn.send({d,k});};
+    b.addEventListener('touchstart',e=>go(e,1),{passive:false});b.addEventListener('touchend',e=>go(e,0),{passive:false});
+    b.addEventListener('mousedown',e=>go(e,1));b.addEventListener('mouseup',e=>go(e,0));
+  });
+}else{
+  const peer=new Peer();let pCount=0;
+  peer.on('open',id=>{new QRCode(document.getElementById('qrcode'),{text:location.origin+location.pathname+'?host='+id,width:210,height:210});});
+  peer.on('connection',conn=>{
+    
+    if(pCount>=2)return;pCount++;const n=pCount;conn.on('open',()=>conn.send({p:n}));P[n].connected=true;
+    if(n===2&&mode===2)P[2].isCPU=false;
+    conn.on('data',m=>{if(m.d)press(n,m.k,true);else press(n,m.k,false);});
+  });
+}
+document.querySelectorAll('button[data-ib]').forEach(b=>{
+  const k=b.dataset.ib,go=(e,d)=>{e.preventDefault();e.stopPropagation();press(1,k,!!d);};
+  b.addEventListener('touchstart',e=>go(e,1),{passive:false});b.addEventListener('touchend',e=>go(e,0),{passive:false});
+  b.addEventListener('mousedown',e=>go(e,1));b.addEventListener('mouseup',e=>go(e,0));
+});
+let audioCtx=null,muted=false,noteIdx=0,musicTimer=null,showPad=true;
+const menuMelody=[330,392,494,392,330,294,330,392,440,392,330,294,262,294,330,392];
+const battleMelody=[220,220,262,294,330,330,294,262,247,247,294,330,349,330,294,247];
+function initAudio(){
+  if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  if(!musicTimer){
+    musicTimer=setInterval(()=>{
+      if(muted||!audioCtx||audioCtx.state!=='running')return;
+      const seq=state==='BATTLE'?battleMelody:menuMelody;
+      const osc=audioCtx.createOscillator(),g=audioCtx.createGain();
+      osc.type='square';osc.frequency.value=seq[noteIdx%seq.length];
+      g.gain.setValueAtTime(0.035,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.16);
+      osc.connect(g);g.connect(audioCtx.destination);osc.start();osc.stop(audioCtx.currentTime+0.17);noteIdx++;
+    },200);
+  }
+}
+function toggleAudio(){initAudio();muted=!muted;document.getElementById('snd-btn').innerText=muted?'MUTED':'SOUND ON';}
+function toggleQR(){initAudio();const m=document.getElementById('qr-modal');m.style.display=m.style.display==='flex'?'none':'flex';}
+function togglePad(){showPad=!showPad;updatePadVis();}
+function updatePadVis(){document.getElementById('ipad-pad').style.display=(showPad&&state==='BATTLE')?'flex':'none';}
+window.addEventListener('pointerdown',initAudio,{once:true});
+
+let usMaleVoice=null;
+function loadVoices(){
+  const v=speechSynthesis.getVoices();
+  usMaleVoice=v.find(x=>x.lang==='en-US'&&/Alex|Aaron|Evan|Daniel|Fred|Tom|Male/i.test(x.name))
+    ||v.find(x=>x.lang==='en-US'&&!/Samantha|Victoria|Karen|Moira|Tessa|Nicky/i.test(x.name))
+    ||v.find(x=>x.lang.startsWith('en-US'))||v[0];
+}
+speechSynthesis.onvoiceschanged=loadVoices;loadVoices();
+function announce(text){
+  if(muted||!('speechSynthesis' in window))return;
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);
+  if(usMaleVoice)u.voice=usMaleVoice;u.lang='en-US';u.rate=0.90;u.pitch=0.85;speechSynthesis.speak(u);
+}
+
+const TRAINERS=[
+  {n:'RED',r:'KANTO',c:'#e53935',h:'#212121'},{n:'ETHAN',r:'JOHTO',c:'#ffb300',h:'#1a237e'},
+  {n:'BRENDAN',r:'HOENN',c:'#d32f2f',h:'#eceff1'},{n:'MAY',r:'HOENN',c:'#f44336',h:'#5d4037'},
+  {n:'LUCAS',r:'SINNOH',c:'#1e88e5',h:'#263238'},{n:'DAWN',r:'SINNOH',c:'#ec407a',h:'#1a237e'},
+  {n:'HILBERT',r:'UNOVA',c:'#1565c0',h:'#4e342e'},{n:'HILDA',r:'UNOVA',c:'#ad1457',h:'#6d4c41'},
+  {n:'CALEM',r:'KALOS',c:'#0277bd',h:'#3e2723'},{n:'SERENA',r:'KALOS',c:'#c2185b',h:'#d7ccc8'},
+  {n:'ELIO',r:'ALOLA',c:'#00838f',h:'#212121'},{n:'SELENE',r:'ALOLA',c:'#ef6c00',h:'#3e2723'},
+  {n:'VICTOR',r:'GALAR',c:'#6a1b9a',h:'#4e342e'},{n:'GLORIA',r:'GALAR',c:'#ad1457',h:'#5d4037'},
+  {n:'FLORIAN',r:'PALDEA',c:'#4527a0',h:'#3e2723'},{n:'JULIANA',r:'PALDEA',c:'#6a1b9a',h:'#4e342e'}
+];
+const POKEDEX=[
+  ['PIKACHU','#fdd835','#ffee58'],['CHARIZARD','#fb8c00','#ff5722'],['BLASTOISE','#1e88e5','#4fc3f7'],['VENUSAUR','#43a047','#81c784'],
+  ['GENGAR','#7e57c2','#b39ddb'],['DRAGONITE','#ffb74d','#ffe082'],['MEWTWO','#ce93d8','#f3e5f5'],['SNORLAX','#37474f','#90a4ae'],
+  ['GYARADOS','#0288d1','#81d4fa'],['ARCANINE','#ff7043','#ffab91'],['ALAKAZAM','#fbc02d','#fff59d'],['MACHAMP','#78909c','#cfd8dc'],
+  ['TYRANITAR','#689f38','#aed581'],['LUGIA','#eceff1','#4fc3f7'],['HO-OH','#ff5252','#ffd54f'],['SCIZOR','#e53935','#ef9a9a'],
+  ['UMBREON','#263238','#ffd54f'],['ESPEON','#f48fb1','#f8bbd0'],['AMPHAROS','#fff176','#fff9c4'],['FERALIGATR','#1976d2','#64b5f6'],
+  ['BLAZIKEN','#e64a19','#ff8a65'],['SWAMPERT','#0277bd','#4dd0e1'],['SCEPTILE','#2e7d32','#69f0ae'],['GARDEVOIR','#a5d6a7','#f48fb1'],
+  ['RAYQUAZA','#1b5e20','#ffd54f'],['METAGROSS','#546e7a','#b0bec5'],['SALAMENCE','#1565c0','#ef5350'],['AGGRON','#90a4ae','#eceff1'],
+  ['LUCARIO','#1e88e5','#ffe082'],['GARCHOMP','#283593','#ef5350'],['INFERNAPE','#f4511e','#ffd54f'],['EMPOLEON','#01579b','#80deea'],
+  ['TORTERRA','#33691e','#8bc34a'],['DARKRAI','#212121','#e53935'],['ZOROARK','#37474f','#d32f2f'],['HYDREIGON','#4527a0','#ec407a'],
+  ['VOLCARONA','#ff6f00','#fff176'],['HAXORUS','#827717','#e53935'],['GRENINJA','#1565c0','#f48fb1'],['AEGISLASH','#fbc02d','#7e57c2'],
+  ['SYLVEON','#f8bbd0','#81d4fa'],['GOODRA','#ce93d8','#a5d6a7'],['MIMIKYU','#fff59d','#8d6e63'],['DECIDUEYE','#2e7d32','#ff7043'],
+  ['CINDERACE','#ff5722','#fff176'],['DRAGAPULT','#00838f','#ff5252'],['TINKATON','#f48fb1','#b0bec5'],['MIRAIDON','#5e35b1','#40c4ff']
+].map(([name,c1,c2],i)=>({id:i,name,c1,c2,pts:0}));
+
+let state='TITLE',menuIdx=0,mode=1,p1Trainer=0,p2Trainer=1,pickTurn=1;
+let groups=[],curGroup=0,monCursor=0,p1MonIdx=0,p2MonIdx=1,champion=null;
+const P={
+  1:{connected:false,isCPU:false,keys:{},mon:null,x:160,y:240,hp:100,cd:0,dash:0,dir:1},
+  2:{connected:false,isCPU:true,keys:{},mon:null,x:640,y:240,hp:100,cd:0,dash:0,dir:-1}
+};
+let shots=[],flash=0;
+
+function setupTournament(){
+  const shuffled=[...POKEDEX].map(m=>({...m,pts:0})).sort(()=>Math.random()-0.5);
+  groups=[];for(let g=0;g<12;g++)groups.push(shuffled.slice(g*4,g*4+4));curGroup=0;
+}
+function startMatch(){
+  const grp=groups[curGroup],m1=grp[p1MonIdx],m2=grp[p2MonIdx];
+  const others=[0,1,2,3].filter(i=>i!==p1MonIdx&&i!==p2MonIdx);
+  if(others.length===2)grp[others[Math.random()<0.5?0:1]].pts+=3;
+  P[1].mon=m1;P[1].x=160;P[1].y=240;P[1].hp=100;P[1].cd=0;P[1].dash=0;P[1].dir=1;P[1].isCPU=false;
+  P[2].mon=m2;P[2].x=640;P[2].y=240;P[2].hp=100;P[2].cd=0;P[2].dash=0;P[2].dir=-1;
+  P[2].isCPU=(mode===1);shots=[];state='BATTLE';updatePadVis();
+  announce(`Group ${String.fromCharCode(65+curGroup)} match! ${m1.name} versus ${m2.name}. Battle begin!`);
+}
+function press(pNum,btn,isDown){
+  initAudio();const p=P[pNum];if(!p)return;p.keys[btn]=isDown;if(!isDown)return;
+  if(state==='TITLE'){
+    if(btn==='UP'||btn==='DOWN')menuIdx=menuIdx===0?1:0;
+    if(btn==='A'){mode=menuIdx===0?1:2;pickTurn=1;state='TRAINER';}
+  }else if(state==='TRAINER'){
+    if(mode===2&&pNum!==pickTurn)return;
+    let idx=pickTurn===1?p1Trainer:p2Trainer;
+    if(btn==='RIGHT')idx=(idx+1)%TRAINERS.length;if(btn==='LEFT')idx=(idx-1+TRAINERS.length)%TRAINERS.length;
+    if(btn==='DOWN')idx=(idx+4)%TRAINERS.length;if(btn==='UP')idx=(idx-4+TRAINERS.length)%TRAINERS.length;
+    if(pickTurn===1)p1Trainer=idx;else p2Trainer=idx;
+    if(btn==='A'){if(mode===2&&pickTurn===1)pickTurn=2;else{setupTournament();state='GROUPS';}}
+  }else if(state==='GROUPS'){
+    if(btn==='RIGHT')curGroup=(curGroup+1)%12;if(btn==='LEFT')curGroup=(curGroup+11)%12;
+    if(btn==='DOWN')curGroup=(curGroup+4)%12;if(btn==='UP')curGroup=(curGroup+8)%12;
+    if(btn==='A'){pickTurn=1;monCursor=0;p1MonIdx=-1;p2MonIdx=-1;state='PICK_MON';}
+  }else if(state==='PICK_MON'){
+    if(mode===2&&pNum!==pickTurn)return;
+    if(btn==='RIGHT'||btn==='DOWN')monCursor=(monCursor+1)%4;
+    if(btn==='LEFT'||btn==='UP')monCursor=(monCursor+3)%4;
+    if(btn==='B'){state='GROUPS';return;}
+    if(btn==='A'){
+      if(pickTurn===1){
+        p1MonIdx=monCursor;
+        if(mode===2){pickTurn=2;monCursor=(p1MonIdx+1)%4;}
+        else{const avail=[0,1,2,3].filter(i=>i!==p1MonIdx);p2MonIdx=avail[Math.floor(Math.random()*avail.length)];startMatch();}
+      }else if(pickTurn===2&&monCursor!==p1MonIdx){p2MonIdx=monCursor;startMatch();}
+    }
+  }else if(state==='BATTLE'){
+    if(p.isCPU)return;
+    if(btn==='A')fireShot(pNum);if(btn==='B'&&p.dash<=0)p.dash=14;
+  }else if(state==='RESULT'){if(btn==='A'){state='GROUPS';updatePadVis();}}
+}
+
+// Direct iPad Touchscreen Tap Support on Menus, Trainers, Groups & Pokemon
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+cv.addEventListener('pointerdown',e=>{
+  initAudio();
+  const rect=cv.getBoundingClientRect();
+  const x=(e.clientX-rect.left)*(800/rect.width);
+  const y=(e.clientY-rect.top)*(480/rect.height);
+
+  if(state==='TITLE'){
+    if(x>=50&&x<=430&&y>=210&&y<=258){menuIdx=0;press(1,'A',true);}
+    else if(x>=50&&x<=430&&y>=275&&y<=323){menuIdx=1;press(1,'A',true);}
+  }else if(state==='TRAINER'){
+    TRAINERS.forEach((_,i)=>{
+      const bx=45+(i%4)*182,by=75+Math.floor(i/4)*92;
+      if(x>=bx&&x<=bx+170&&y>=by&&y<=by+82){
+        if(pickTurn===1)p1Trainer=i;else p2Trainer=i;
+        press(pickTurn,'A',true);
+      }
+    });
+  }else if(state==='GROUPS'){
+    groups.forEach((_,g)=>{
+      const gx=40+(g%4)*184,gy=68+Math.floor(g/4)*114;
+      if(x>=gx&&x<=gx+174&&y>=gy&&y<=gy+102){
+        curGroup=g;press(1,'A',true);
+      }
+    });
+  }else if(state==='PICK_MON'){
+    if(y>425){state='GROUPS';return;}
+    for(let i=0;i<4;i++){
+      const bx=65+(i%2)*345,by=90+Math.floor(i/2)*155;
+      if(x>=bx&&x<=bx+320&&y>=by&&y<=by+135){
+        monCursor=i;press(pickTurn,'A',true);
+      }
+    }
+  }else if(state==='RESULT'){
+    press(1,'A',true);
+  }
+});
+
+function fireShot(n){
+  const p=P[n];if(p.cd>0)return;p.cd=18;
+  const dir=P[n===1?2:1].x>=p.x?1:-1;p.dir=dir;
+  shots.push({owner:n,x:p.x+dir*28,y:p.y,vx:dir*9,c:p.mon.c2});
+}
+function updateBattle(){
+  [1,2].forEach(n=>{
+    const p=P[n];if(p.cd>0)p.cd--;const spd=p.dash>0?11:5;if(p.dash>0)p.dash--;
+    if(p.isCPU){
+      const foe=P[1];if(Math.abs(foe.y-p.y)>12)p.y+=Math.sign(foe.y-p.y)*3.2;
+      if(Math.random()<0.03)p.x+=(Math.random()-0.5)*30;if(Math.abs(foe.y-p.y)<30&&Math.random()<0.05)fireShot(2);
+    }else{
+      if(p.keys.UP)p.y-=spd;if(p.keys.DOWN)p.y+=spd;if(p.keys.LEFT){p.x-=spd;p.dir=-1;}if(p.keys.RIGHT){p.x+=spd;p.dir=1;}
+    }
+    p.x=Math.max(60,Math.min(740,p.x));p.y=Math.max(120,Math.min(390,p.y));
+  });
+  for(let i=shots.length-1;i>=0;i--){
+    const s=shots[i];s.x+=s.vx;const t=P[s.owner===1?2:1];
+    if(Math.abs(s.x-t.x)<32&&Math.abs(s.y-t.y)<32){
+      t.hp=Math.max(0,t.hp-15);flash=6;shots.splice(i,1);
+      if(t.hp<=0){const w=P[s.owner].mon;w.pts+=3;champion=w;state='RESULT';updatePadVis();announce(`${w.name} wins the match!`);}
+      continue;
+    }
+    if(s.x<0||s.x>800)shots.splice(i,1);
+  }
+}
+function drawMonSprite(mon,cx,cy,scale,dir=1){
+  ctx.save();ctx.translate(cx,cy);ctx.scale(dir*scale,scale);
+  ctx.fillStyle='#000';ctx.fillRect(-7,-6,14,13);ctx.fillStyle=mon.c1;ctx.fillRect(-6,-5,12,11);
+  ctx.fillStyle=mon.c2;ctx.fillRect(-4,-1,8,5);ctx.fillStyle=mon.c1;
+  ctx.fillRect(-6,-10,3,5);ctx.fillRect(3,-10,3,5);ctx.fillRect(-9,1,3,4);
+  ctx.fillStyle='#fff';ctx.fillRect(1,-3,3,3);ctx.fillStyle='#000';ctx.fillRect(2,-2,2,2);
+  ctx.fillStyle='#ff5252';ctx.fillRect(-1,0,2,2);ctx.restore();
+}
+function drawTrainerSprite(tr,cx,cy,scale){
+  ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale);
+  ctx.fillStyle=tr.c;ctx.fillRect(-5,-9,10,4);ctx.fillStyle='#ffcc80';ctx.fillRect(-4,-5,8,6);
+  ctx.fillStyle=tr.h;ctx.fillRect(-5,-5,2,5);ctx.fillStyle='#000';ctx.fillRect(1,-3,2,2);
+  ctx.fillStyle=tr.c;ctx.fillRect(-5,1,10,7);ctx.fillStyle='#263238';ctx.fillRect(-4,8,3,5);ctx.fillRect(1,8,3,5);ctx.restore();
+}
+function loop(){
+  ctx.fillStyle='#0d131a';ctx.fillRect(0,0,800,480);
+  if(state==='TITLE'){
+    ctx.fillStyle='#81c784';ctx.font='12px "Press Start 2P"';ctx.fillText('POKEMON WORLD CUP // 48-MON EDITION',50,70);
+    ctx.fillStyle='#e8f5e9';ctx.font='30px "Press Start 2P"';ctx.fillText('PIXEL STADIUM',50,130);
+    drawMonSprite(POKEDEX[0],560,230,7,1);drawMonSprite(POKEDEX[4],690,230,7,-1);
+    ctx.fillStyle='#fff';ctx.font='16px "Press Start 2P"';ctx.fillText('VS',610,235);
+    ['1 PLAYER (VS CPU)','2 PLAYER (P1 VS P2)'].forEach((lbl,i)=>{
+      ctx.fillStyle=menuIdx===i?'#cddc39':'#1b2631';ctx.fillRect(50,210+i*65,380,48);
+      ctx.fillStyle=menuIdx===i?'#000':'#fff';ctx.font='13px "Press Start 2P"';ctx.fillText((menuIdx===i?'> ':'  ')+lbl,68,240+i*65);
+    });
+    ctx.fillStyle='#90a4ae';ctx.font='10px "Press Start 2P"';ctx.fillText('TAP ANY BUTTON ON IPAD OR USE PHONE CONTROLLER',50,430);
+  }else if(state==='TRAINER'){
+    const activeIdx=pickTurn===1?p1Trainer:p2Trainer;
+    ctx.fillStyle=pickTurn===1?'#ff5252':'#40c4ff';ctx.font='15px "Press Start 2P"';
+    ctx.fillText(`PLAYER ${pickTurn}: TAP TRAINER (KANTO - PALDEA)`,40,48);
+    TRAINERS.forEach((tr,i)=>{
+      const col=i%4,row=Math.floor(i/4),bx=45+col*182,by=75+row*92;
+      ctx.fillStyle=activeIdx===i?'#2e7d32':'#16222c';ctx.fillRect(bx,by,170,82);
+      if(activeIdx===i){ctx.strokeStyle='#cddc39';ctx.lineWidth=3;ctx.strokeRect(bx,by,170,82);}
+      drawTrainerSprite(tr,bx+32,by+42,2.4);ctx.fillStyle='#fff';ctx.font='9px "Press Start 2P"';ctx.fillText(tr.n,bx+64,by+36);
+      ctx.fillStyle='#a5d6a7';ctx.font='7px "Press Start 2P"';ctx.fillText(tr.r,bx+64,by+56);
+    });
+  }else if(state==='GROUPS'){
+    ctx.fillStyle='#cddc39';ctx.font='14px "Press Start 2P"';ctx.fillText('TAP ANY GROUP (A - L) TO ENTER',40,46);
+    groups.forEach((grp,g)=>{
+      const col=g%4,row=Math.floor(g/4),gx=40+col*184,gy=68+row*114;
+      ctx.fillStyle=g===curGroup?'#1b5e20':'#16222c';ctx.fillRect(gx,gy,174,102);
+      if(g===curGroup){ctx.strokeStyle='#cddc39';ctx.lineWidth=3;ctx.strokeRect(gx,gy,174,102);}
+      ctx.fillStyle='#81c784';ctx.font='9px "Press Start 2P"';ctx.fillText(`GROUP ${String.fromCharCode(65+g)}`,gx+10,gy+18);
+      grp.forEach((m,mi)=>{ctx.fillStyle='#fff';ctx.font='7px "Press Start 2P"';ctx.fillText(`${m.name.slice(0,9)} ${m.pts}P`,gx+10,gy+38+mi*16);});
+    });
+    ctx.fillStyle='#cddc39';ctx.font='11px "Press Start 2P"';ctx.fillText('TAP A GROUP CARD ABOVE TO PICK YOUR POKEMON',140,448);
+  }else if(state==='PICK_MON'){
+    const grp=groups[curGroup];
+    ctx.fillStyle=pickTurn===1?'#ff5252':'#40c4ff';ctx.font='15px "Press Start 2P"';
+    ctx.fillText(`GROUP ${String.fromCharCode(65+curGroup)} // PLAYER ${pickTurn}: TAP POKEMON`,50,52);
+    grp.forEach((m,i)=>{
+      const col=i%2,row=Math.floor(i/2),bx=65+col*345,by=90+row*155,isCursor=monCursor===i,isP1=p1MonIdx===i;
+      ctx.fillStyle=isP1?'#b71c1c':isCursor?'#2e7d32':'#16222c';ctx.fillRect(bx,by,320,135);
+      if(isCursor){ctx.strokeStyle='#cddc39';ctx.lineWidth=4;ctx.strokeRect(bx,by,320,135);}
+      drawMonSprite(m,bx+65,by+68,4.2,1);ctx.fillStyle='#fff';ctx.font='13px "Press Start 2P"';ctx.fillText(m.name,bx+125,by+55);
+      ctx.fillStyle='#a5d6a7';ctx.font='9px "Press Start 2P"';ctx.fillText(`POINTS: ${m.pts}`,bx+125,by+82);
+      if(isP1){ctx.fillStyle='#ffcdd2';ctx.font='9px "Press Start 2P"';ctx.fillText('PLAYER 1 PICK',bx+125,by+108);}
+    });
+    ctx.fillStyle='#90a4ae';ctx.font='10px "Press Start 2P"';ctx.fillText('TAP POKEMON TO START   |   TAP HERE TO GO BACK TO GROUPS',110,445);
+  }else if(state==='BATTLE'){
+    updateBattle();
+    if(flash>0){ctx.fillStyle='#fff';ctx.fillRect(0,0,800,480);flash--;requestAnimationFrame(loop);return;}
+    ctx.fillStyle='#1b5e20';ctx.fillRect(30,90,740,350);ctx.strokeStyle='#81c784';ctx.lineWidth=4;ctx.strokeRect(30,90,740,350);
+    ctx.beginPath();ctx.arc(400,265,70,0,Math.PI*2);ctx.stroke();
+    [1,2].forEach(n=>{
+      const p=P[n],tr=TRAINERS[n===1?p1Trainer:p2Trainer],hx=n===1?40:460;
+      drawTrainerSprite(tr,hx+16,45,1.8);ctx.fillStyle='#fff';ctx.font='10px "Press Start 2P"';ctx.fillText(`P${n} ${p.mon.name}`,hx+42,38);
+      ctx.fillStyle='#263238';ctx.fillRect(hx+42,48,240,16);ctx.fillStyle=p.hp>30?'#4caf50':'#e53935';ctx.fillRect(hx+42,48,2.4*p.hp,16);
+      drawMonSprite(p.mon,p.x,p.y,3.5,p.dir);
+    });
+    shots.forEach(s=>{ctx.fillStyle=s.c;ctx.fillRect(s.x-10,s.y-10,20,20);ctx.fillStyle='#fff';ctx.fillRect(s.x-4,s.y-4,8,8);});
+  }else if(state==='RESULT'){
+    ctx.fillStyle='#16222c';ctx.fillRect(100,110,600,250);ctx.strokeStyle='#cddc39';ctx.lineWidth=4;ctx.strokeRect(100,110,600,250);
+    drawMonSprite(champion,400,210,5,1);ctx.fillStyle='#cddc39';ctx.font='16px "Press Start 2P"';ctx.fillText(`${champion.name} WINS!`,250,300);
